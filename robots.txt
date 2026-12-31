@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cheongna-skv1.vercel.app/sitemap.xml
