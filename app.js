@@ -594,6 +594,35 @@
         link.addEventListener("click", () => setDrawer(false));
       });
     }
+
+    // Reliable smooth scroll for all in-page anchor links (including top-right '분양상담 신청' & '#contact')
+    document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+      anchor.addEventListener("click", (e) => {
+        const href = anchor.getAttribute("href");
+        if (!href || href === "#") return;
+        const target = document.querySelector(href);
+        if (!target) return;
+        e.preventDefault();
+        setDrawer(false);
+
+        if (href === "#top") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          return;
+        }
+
+        const headerOffset = 68;
+        const topPos = target.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({ top: Math.max(0, topPos), behavior: "smooth" });
+
+        if (href === "#contact") {
+          const nameInput = document.getElementById("visitorName");
+          if (nameInput) {
+            setTimeout(() => nameInput.focus({ preventScroll: true }), 450);
+          }
+        }
+      });
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -944,6 +973,7 @@
     const form = document.getElementById("inquiryForm");
     const feedback = document.getElementById("formFeedback");
     const submitBtn = document.getElementById("inquirySubmitBtn");
+    const WEB3FORMS_ACCESS_KEY = ""; // Web3Forms key for kts641@hanmail.net (set once issued)
 
     if (form && feedback) {
       form.addEventListener("submit", async (e) => {
@@ -965,73 +995,69 @@
           return;
         }
 
-        const mailSubject = encodeURIComponent(`[청라 SK V1] 분양상담 신청 - ${name}`);
-        const mailBody = encodeURIComponent(
-          `[청라 SK V1 상담신청]\n성함/기업명: ${name}\n연락처: ${phone}\n희망평수: ${area}\n문의사항: ${note || "없음"}`
-        );
-        const smsBody = encodeURIComponent(
-          `[청라 SK V1 상담신청]\n성함/기업: ${name}\n연락처: ${phone}\n희망평수: ${area}${
-            note ? `\n문의: ${note}` : ""
-          }`
-        );
-
         const origBtnText = submitBtn ? submitBtn.textContent : "";
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = "상담 신청 메일 전송 중...";
+          submitBtn.textContent = "상담 예약 접수 중...";
         }
 
         try {
-          const response = await fetch("https://formsubmit.co/ajax/kts641@hanmail.net", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify({
-              성함: name,
-              연락처: phone,
-              희망평수: area,
-              문의사항: note || "별도 문의 없음",
-              _subject: "청라 SK V1 방문상담 예약 신청",
-              _template: "table",
-            }),
-          });
-
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok || !(result.success === true || result.success === "true")) {
-            const msg = String(result.message || "");
-            if (/activat/i.test(msg)) {
-              feedback.innerHTML = `
-                <strong>최초 1회 이메일 인증이 필요합니다.</strong><br />
-                <strong>kts641@hanmail.net</strong> 메일함(스팸함 포함)으로 발송된 FormSubmit <strong>Activate Form</strong> 버튼을 1회 클릭하시면 이후 모든 상담 신청이 자동 수신됩니다.
-              `;
-              feedback.classList.add("show");
-              return;
+          if (WEB3FORMS_ACCESS_KEY) {
+            const response = await fetch("https://api.web3forms.com/submit", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify({
+                access_key: WEB3FORMS_ACCESS_KEY,
+                subject: `[청라 SK V1] 방문상담 예약 - ${name}`,
+                from_name: "청라 SK V1 홈페이지",
+                성함: name,
+                연락처: phone,
+                희망평수: area,
+                문의사항: note || "별도 문의 없음",
+              }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.success) {
+              throw new Error(result.message || "Web3Forms submission failed");
             }
-            throw new Error(msg || "FormSubmit failed");
+          } else {
+            const response = await fetch("https://formsubmit.co/ajax/kts641@hanmail.net", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify({
+                성함: name,
+                연락처: phone,
+                희망평수: area,
+                문의사항: note || "별도 문의 없음",
+                _subject: "청라 SK V1 방문상담 예약 신청",
+                _template: "table",
+              }),
+            });
+
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !(result.success === true || result.success === "true")) {
+              throw new Error(result.message || "FormSubmit failed");
+            }
           }
 
           form.reset();
           if (selectedAreaInput) selectedAreaInput.value = area;
 
           feedback.innerHTML = `
-            <strong>✓ ${name}님, 방문상담 예약이 이메일(kts641@hanmail.net)로 정상 접수되었습니다!</strong><br />
-            희망 평수(<strong>${area}</strong>) 기준으로 담당자가 확인 후 빠르게 연락드리겠습니다.<br />
-            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-              <a href="tel:010-4870-0646" class="btn btn-primary btn-sm tabular">📞 010-4870-0646 바로 통화</a>
-              <a href="sms:010-4870-0646?body=${smsBody}" class="btn btn-glass btn-sm">💬 문자 상담</a>
-            </div>
+            <strong>✓ ${name}님, 방문상담 예약이 정상 접수되었습니다.</strong><br />
+            희망 평수(<strong>${area}</strong>) 기준으로 전담 상담사(010-4870-0646)가 확인 후 빠르게 연락드리겠습니다.
           `;
           feedback.classList.add("show");
         } catch {
           feedback.innerHTML = `
-            <strong>${name}님의 상담 내용이 준비되었습니다.</strong><br />
-            아래 버튼을 눌러 <strong>kts641@hanmail.net</strong>으로 메일을 보내시거나 전화로 바로 문의해 주세요.<br />
-            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
-              <a href="mailto:kts641@hanmail.net?subject=${mailSubject}&body=${mailBody}" class="btn btn-primary btn-sm">📧 메일 앱으로 전송</a>
-              <a href="tel:010-4870-0646" class="btn btn-glass btn-sm tabular">📞 010-4870-0646</a>
-            </div>
+            <strong>전송에 일시적인 오류가 발생했습니다.</strong><br />
+            잠시 후 다시 시도하시거나 직통 대표번호 <strong class="tabular">010-4870-0646</strong>으로 연락 주시면 즉시 안내해 드리겠습니다.
           `;
           feedback.classList.add("show");
         } finally {
@@ -1138,6 +1164,7 @@
     if (topBtn) {
       topBtn.addEventListener("click", () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
+        history.replaceState(null, "", window.location.pathname + window.location.search);
       });
     }
   }
