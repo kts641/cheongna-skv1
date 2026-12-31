@@ -989,23 +989,34 @@
               Accept: "application/json",
             },
             body: JSON.stringify({
-              _subject: `[청라 SK V1] 신규 분양상담 신청 - ${name}`,
-              _template: "table",
-              _captcha: "false",
-              "성함/기업명": name,
+              성함: name,
               연락처: phone,
               희망평수: area,
               문의사항: note || "별도 문의 없음",
+              _subject: "청라 SK V1 방문상담 예약 신청",
+              _template: "table",
             }),
           });
 
-          if (!response.ok) throw new Error("Email submission failed");
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !(result.success === true || result.success === "true")) {
+            const msg = String(result.message || "");
+            if (/activat/i.test(msg)) {
+              feedback.innerHTML = `
+                <strong>최초 1회 이메일 인증이 필요합니다.</strong><br />
+                <strong>kts641@hanmail.net</strong> 메일함(스팸함 포함)으로 발송된 FormSubmit <strong>Activate Form</strong> 버튼을 1회 클릭하시면 이후 모든 상담 신청이 자동 수신됩니다.
+              `;
+              feedback.classList.add("show");
+              return;
+            }
+            throw new Error(msg || "FormSubmit failed");
+          }
 
           form.reset();
           if (selectedAreaInput) selectedAreaInput.value = area;
 
           feedback.innerHTML = `
-            <strong>✓ ${name}님, 상담 신청이 이메일(kts641@hanmail.net)로 정상 접수되었습니다!</strong><br />
+            <strong>✓ ${name}님, 방문상담 예약이 이메일(kts641@hanmail.net)로 정상 접수되었습니다!</strong><br />
             희망 평수(<strong>${area}</strong>) 기준으로 담당자가 확인 후 빠르게 연락드리겠습니다.<br />
             <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
               <a href="tel:010-4870-0646" class="btn btn-primary btn-sm tabular">📞 010-4870-0646 바로 통화</a>
